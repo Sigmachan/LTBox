@@ -1,0 +1,25 @@
+[package]
+name = "ltbox-tui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Terminal UI front-end for the LTBox flash/root pipeline — headless, no GUI, no daemons."
+
+[[bin]]
+name = "ltbox-tui"
+path = "src/main.rs"
+
+[dependencies]
+ltbox-core = { path = "../ltbox-core" }
+ltbox-device = { path = "../ltbox-device" }
+ltbox-patch = { path = "../ltbox-patch" }
+
+anyhow.workspace = true
+serde_json.workspace = true
+os_pipe.workspace = true
+
+ratatui = "0.29"
+crossterm = "0.28"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
