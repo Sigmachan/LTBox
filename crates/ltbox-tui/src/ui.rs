@@ -254,7 +254,7 @@ fn render_input(f: &mut Frame, area: Rect, app: &App) {
     };
     f.render_widget(Clear, rect);
     let body = Text::from(vec![
-        Line::styled(" path to the firmware folder:", theme::dim()),
+        Line::styled(format!(" {}", app.input_label()), theme::dim()),
         Line::from(vec![
             Span::styled(" › ", Style::default().fg(theme::CYAN).bg(theme::PANEL_BG)),
             Span::styled(

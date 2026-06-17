@@ -57,7 +57,7 @@ impl Default for Device {
     }
 }
 
-fn probe() -> Device {
+pub fn probe() -> Device {
     // EDL first — purely an enumeration check, no interface claim.
     if ltbox_device::edl::check_device() {
         return Device {

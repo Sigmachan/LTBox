@@ -7,6 +7,7 @@
 //! never corrupts the screen.
 
 mod app;
+mod cli;
 mod device;
 mod i18n;
 mod ops;
@@ -96,6 +97,13 @@ mod capture {
 fn main() -> anyhow::Result<()> {
     i18n::install();
     ltbox_device::driver::set_qcom_driver_mode(ltbox_device::driver::QcomDriverMode::Userspace);
+
+    // Headless command mode: `ltbox-tui <cmd> …` runs one op and exits.
+    // No arguments → the interactive TUI below.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        std::process::exit(cli::run(&args));
+    }
 
     let (log_tx, log_rx) = mpsc::channel::<String>();
     let _capture = capture::start(log_tx);

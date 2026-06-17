@@ -7,9 +7,10 @@ use std::collections::VecDeque;
 use std::sync::mpsc::Sender;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ltbox_patch::root_pipeline::{RootProvider, RootVersion};
 
 use crate::device::Device;
-use crate::ops::{self, OpResult};
+use crate::ops::{self, OpResult, RootArgs};
 
 const LOG_CAP: usize = 4000;
 
@@ -19,9 +20,21 @@ pub enum Screen {
     Input,
 }
 
+/// What the Input screen's submitted path feeds into.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InputPurpose {
+    FlashVerbatim,
+    FlashKeep,
+    FlashWipe,
+    RootMagiskLoader,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     SimpleFlash,
+    FullFlashKeep,
+    FullFlashWipe,
+    RootMagisk,
     RebootSystem,
     RebootRecovery,
     RebootBootloader,
@@ -41,6 +54,21 @@ pub const MENU: &[MenuItem] = &[
         label: "Flash firmware (verbatim)",
         hint: "stock-script fidelity · decrypt → EDL → rawprogram → set-active → reset",
         action: Action::SimpleFlash,
+    },
+    MenuItem {
+        label: "Flash firmware (keep data)",
+        hint: "full flash, preserves userdata/metadata",
+        action: Action::FullFlashKeep,
+    },
+    MenuItem {
+        label: "Flash firmware (wipe)",
+        hint: "full flash, erases userdata/metadata/frp",
+        action: Action::FullFlashWipe,
+    },
+    MenuItem {
+        label: "Root → Magisk (stable)",
+        hint: "dump init_boot → patch → resign → flash → install app · pick the EDL loader",
+        action: Action::RootMagisk,
     },
     MenuItem {
         label: "Reboot → System",
@@ -85,6 +113,7 @@ pub struct App {
     pub log_follow: bool,
     pub log_scroll: usize,
     pub input: String,
+    pub input_purpose: InputPurpose,
     pub status: String,
     pub tick: u64,
     op_tx: Sender<OpResult>,
@@ -103,6 +132,7 @@ impl App {
             log_follow: true,
             log_scroll: 0,
             input: String::new(),
+            input_purpose: InputPurpose::FlashVerbatim,
             status: "ready".into(),
             tick: 0,
             op_tx,
@@ -197,13 +227,35 @@ impl App {
                 self.input.clear();
             }
             KeyCode::Enter => {
-                let folder = self.input.trim().to_string();
+                let path = self.input.trim().to_string();
                 self.input.clear();
                 self.screen = Screen::Menu;
-                if folder.is_empty() {
-                    self.status = "no folder entered".into();
-                } else {
-                    self.spawn_flash(folder);
+                if path.is_empty() {
+                    self.status = "nothing entered".into();
+                    return;
+                }
+                match self.input_purpose {
+                    InputPurpose::FlashVerbatim => self.spawn_op("Flash (verbatim)", move || {
+                        ops::simple_flash(&path)
+                    }),
+                    InputPurpose::FlashKeep => self.spawn_op("Flash (keep data)", move || {
+                        ops::flash_firmware(&path, false)
+                    }),
+                    InputPurpose::FlashWipe => self.spawn_op("Flash (wipe)", move || {
+                        ops::flash_firmware(&path, true)
+                    }),
+                    InputPurpose::RootMagiskLoader => self.spawn_op("Root → Magisk", move || {
+                        ops::root(RootArgs {
+                            provider: RootProvider::Magisk,
+                            version: RootVersion::Stable,
+                            gki_mode: false,
+                            gki_zip: None,
+                            superkey: String::new(),
+                            kpm_paths: Vec::new(),
+                            magisk_forks_apk: None,
+                            loader: std::path::PathBuf::from(path),
+                        })
+                    }),
                 }
             }
             KeyCode::Backspace => {
@@ -216,12 +268,33 @@ impl App {
         }
     }
 
+    fn prompt_input(&mut self, purpose: InputPurpose, status: &str) {
+        self.screen = Screen::Input;
+        self.input.clear();
+        self.input_purpose = purpose;
+        self.status = status.into();
+    }
+
+    pub fn input_label(&self) -> &'static str {
+        match self.input_purpose {
+            InputPurpose::RootMagiskLoader => "path to the EDL loader (.melf):",
+            _ => "path to the firmware folder:",
+        }
+    }
+
     fn run_action(&mut self, action: Action) {
         match action {
             Action::SimpleFlash => {
-                self.screen = Screen::Input;
-                self.input.clear();
-                self.status = "enter firmware folder path".into();
+                self.prompt_input(InputPurpose::FlashVerbatim, "enter firmware folder")
+            }
+            Action::FullFlashKeep => {
+                self.prompt_input(InputPurpose::FlashKeep, "enter firmware folder (keep data)")
+            }
+            Action::FullFlashWipe => {
+                self.prompt_input(InputPurpose::FlashWipe, "enter firmware folder (WIPE)")
+            }
+            Action::RootMagisk => {
+                self.prompt_input(InputPurpose::RootMagiskLoader, "enter EDL loader (.melf)")
             }
             Action::RebootSystem => self.spawn_reboot("system"),
             Action::RebootRecovery => self.spawn_reboot("recovery"),
@@ -244,27 +317,22 @@ impl App {
         self.push_log(format!("[ltbox-tui] >>> {title}"));
     }
 
-    fn spawn_flash(&mut self, folder: String) {
-        self.begin("Flash firmware");
+    /// Run `f` on a detached worker thread; its log streams through the live
+    /// sink and its outcome returns over the `OpResult` channel.
+    fn spawn_op<F>(&mut self, title: &str, f: F)
+    where
+        F: FnOnce() -> Result<(), String> + Send + 'static,
+    {
+        self.begin(title);
         let tx = self.op_tx.clone();
+        let title = title.to_string();
         std::thread::spawn(move || {
-            let outcome = ops::simple_flash(&folder);
-            let _ = tx.send(OpResult {
-                title: "Flash firmware".into(),
-                outcome,
-            });
+            let outcome = f();
+            let _ = tx.send(OpResult { title, outcome });
         });
     }
 
     fn spawn_reboot(&mut self, target: &'static str) {
-        self.begin(&format!("Reboot → {target}"));
-        let tx = self.op_tx.clone();
-        std::thread::spawn(move || {
-            let outcome = ops::reboot(target);
-            let _ = tx.send(OpResult {
-                title: format!("Reboot → {target}"),
-                outcome,
-            });
-        });
+        self.spawn_op(&format!("Reboot → {target}"), move || ops::reboot(target));
     }
 }
