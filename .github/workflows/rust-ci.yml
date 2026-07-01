@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install LLVM toolchain
         # cargo-xwin needs clang-cl + lld-link to drive the cross
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install cargo-deny
         uses: taiki-e/install-action@v2
@@ -173,7 +173,7 @@ jobs:
             target: aarch64-pc-windows-msvc
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install LLVM toolchain
         # cargo-xwin uses clang-cl + lld-link as the cross MSVC
@@ -316,7 +316,7 @@ jobs:
             runner: ubuntu-22.04-arm
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install native deps
         # `serialport` pulls libudev-sys; `qdl-rs` + transitive
@@ -413,7 +413,7 @@ jobs:
     runs-on: macos-14
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Rust (toolchain pinned by rust-toolchain.toml)
         # rustup is preinstalled on macos-14; `rustup show` triggers the
@@ -479,7 +479,7 @@ jobs:
     runs-on: macos-14
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Rust (toolchain pinned by rust-toolchain.toml)
         # rustup is preinstalled on macos-14; `rustup show` triggers the
@@ -518,7 +518,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Rust (toolchain pinned by rust-toolchain.toml)
         # rustup is preinstalled on the Windows 2025 + VS 2026 image;
@@ -547,7 +547,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install native deps
         run: |
